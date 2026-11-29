@@ -15,8 +15,10 @@
 package server
 
 import (
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path/filepath"
 
@@ -136,13 +138,23 @@ func GetServer() *Server {
 	return hexyaServer
 }
 
+// randomKey returns a cryptographically secure random key of the given length.
+// It is used to derive the session cookie authentication and encryption keys at
+// startup so that no fixed key is shared across deployments.
+func randomKey(length int) []byte {
+	key := make([]byte, length)
+	if _, err := rand.Read(key); err != nil {
+		panic(fmt.Sprintf("unable to generate session key: %s", err))
+	}
+	return key
+}
+
 func init() {
 	log = logging.GetLogger("server")
 	// Set to ReleaseMode now for tests and is overridden later (hexya/cmd/server.go)
 	gin.SetMode(gin.ReleaseMode)
 	hexyaServer = &Server{gin.New()}
-	store := cookie.NewStore([]byte(">r&5#5T/sG-jnf=EW8$(WQX'-m2R6Gk*^qqr`CxEtG'wQ[/'G@`NYn^on?b!4G`9"),
-		[]byte("!WY9Q|}09!4Ke=@w0HS|]$u,p1f^k(5T"))
+	store := cookie.NewStore(randomKey(64), randomKey(32))
 	hexyaServer.Use(gin.Recovery())
 	hexyaServer.Use(sessions.Sessions("hexya-session", store))
 	hexyaServer.Use(logging.LogForGin(log))
